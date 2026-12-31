@@ -197,6 +197,8 @@ function spawnFireTarget() {
       y: -90,
       w: 70,
       h: 70,
+      intensity: 100,
+      maxIntensity: 100,
       extinguished: false,
     });
   } else if (kind === "vehicle") {
@@ -206,6 +208,8 @@ function spawnFireTarget() {
       y: -95,
       w: 44,
       h: 74,
+      intensity: 100,
+      maxIntensity: 100,
       extinguished: false,
     });
   } else {
@@ -215,6 +219,8 @@ function spawnFireTarget() {
       y: -70,
       w: 60,
       h: 60,
+      intensity: 100,
+      maxIntensity: 100,
       extinguished: false,
     });
   }
@@ -431,12 +437,18 @@ function update() {
 
   if (keys["Space"] && activeWaterTarget) {
     const f = activeWaterTarget.target;
-    f.extinguished = true;
-    score += 150;
-    feedbackTimer = 40;
-    feedbackText = "FIRE OUT! +150";
-    feedbackColor = "#38bdf8";
-    addParticles(activeWaterTarget.x, activeWaterTarget.y, "#38bdf8", 18);
+    f.intensity = Math.max(0, f.intensity - 2.6);
+    if (sirenTimer % 3 === 0) {
+      addParticles(activeWaterTarget.x, activeWaterTarget.y, "#bae6fd", 2);
+    }
+    if (f.intensity <= 0 && !f.extinguished) {
+      f.extinguished = true;
+      score += 150;
+      feedbackTimer = 40;
+      feedbackText = "FIRE OUT! +150";
+      feedbackColor = "#22c55e";
+      addParticles(activeWaterTarget.x, activeWaterTarget.y, "#38bdf8", 18);
+    }
   }
   player.waterTarget = keys["Space"] ? activeWaterTarget : null;
 
@@ -747,23 +759,50 @@ function drawFireTargets() {
     }
 
     if (!f.extinguished) {
-      // Animated flame sprites
-      drawAnimatedFlame(cx - 10, cy + 6, 0.9);
-      drawAnimatedFlame(cx + 10, cy + 8, 0.85);
-      drawAnimatedFlame(cx, cy - 2, 1.15);
+      const ratio = Math.max(0.25, f.intensity / f.maxIntensity);
+      // Animated flame sprites scaled by fire intensity
+      drawAnimatedFlame(cx - 10, cy + 6, 0.9 * ratio);
+      drawAnimatedFlame(cx + 10, cy + 8, 0.85 * ratio);
+      drawAnimatedFlame(cx, cy - 2, 1.15 * ratio);
 
-      // Clear visual indicator badge
-      const pulse = 1 + Math.sin(sirenTimer * 0.2) * 0.08;
+      // Clear visual indicator badge + intensity progress bar
+      const pulse = 1 + Math.sin(sirenTimer * 0.2) * 0.06;
       ctx.save();
-      ctx.translate(cx, f.y - 14);
+      ctx.translate(cx, f.y - 18);
       ctx.scale(pulse, pulse);
-      drawRoundedRect(-30, -11, 60, 20, 8, "#ef4444", "#0f172a", 2);
+      drawRoundedRect(-30, -11, 60, 18, 8, "#ef4444", "#0f172a", 2);
       ctx.fillStyle = "#ffffff";
-      ctx.font = "900 11px 'Trebuchet MS', sans-serif";
+      ctx.font = "900 10px 'Trebuchet MS', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("🔥 FIRE!", 0, -1);
+      ctx.fillText("🔥 FIRE!", 0, -2);
       ctx.restore();
+
+      // Intensity bar
+      drawRoundedRect(cx - 26, f.y - 6, 52, 7, 3, "#1e293b", "#0f172a", 1.5);
+      const fillW = Math.max(0, 48 * (f.intensity / f.maxIntensity));
+      if (fillW > 0) {
+        drawRoundedRect(cx - 24, f.y - 4.5, fillW, 4, 2, "#facc15", null);
+      }
+    } else {
+      // Smoke effect (rising cartoon puffs)
+      for (let s = 0; s < 3; s++) {
+        const drift = ((sirenTimer * 0.8 + s * 14) % 28);
+        const sx = cx + Math.sin(sirenTimer * 0.1 + s * 2) * 8;
+        const sy = cy - drift;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 9 - drift * 0.15, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(148, 163, 184, ${Math.max(0.15, 0.7 - drift / 35)})`;
+        ctx.fill();
+      }
+
+      // Completed indicator
+      drawRoundedRect(cx - 28, f.y - 18, 56, 18, 8, "#22c55e", "#0f172a", 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 10px 'Trebuchet MS', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("✅ OUT!", cx, f.y - 9);
     }
   }
 }
