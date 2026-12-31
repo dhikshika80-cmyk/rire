@@ -75,6 +75,8 @@ let pickups = [];
 let particles = [];
 let buildings = [];
 let intersections = [];
+let fireTargets = [];
+let fireTimer = 0;
 
 // Initialize roadside cartoon buildings & intersections
 function initBuildings() {
@@ -117,6 +119,8 @@ function resetGame() {
   traffic = [];
   pickups = [];
   particles = [];
+  fireTargets = [];
+  fireTimer = 0;
   initBuildings();
   updateHUD();
 }
@@ -177,6 +181,44 @@ function spawnTraffic() {
       h: 76,
       vy: 1.5 + Math.random() * 2.2,
       color: carColors[Math.floor(Math.random() * carColors.length)],
+    });
+  }
+}
+
+// Spawn fire targets (burning building, burning vehicle, or designated fire zone)
+function spawnFireTarget() {
+  const kinds = ["zone", "vehicle", "building"];
+  const kind = kinds[Math.floor(Math.random() * kinds.length)];
+  const lane = Math.floor(Math.random() * LANE_COUNT);
+  const laneCenter = ROAD_LEFT + lane * LANE_WIDTH + LANE_WIDTH / 2;
+
+  if (kind === "building") {
+    const isLeft = Math.random() < 0.5;
+    fireTargets.push({
+      kind: "building",
+      x: isLeft ? ROAD_LEFT - 115 : ROAD_RIGHT + 45,
+      y: -90,
+      w: 70,
+      h: 70,
+      extinguished: false,
+    });
+  } else if (kind === "vehicle") {
+    fireTargets.push({
+      kind: "vehicle",
+      x: laneCenter - 22,
+      y: -95,
+      w: 44,
+      h: 74,
+      extinguished: false,
+    });
+  } else {
+    fireTargets.push({
+      kind: "zone",
+      x: laneCenter - 30,
+      y: -70,
+      w: 60,
+      h: 60,
+      extinguished: false,
     });
   }
 }
@@ -311,6 +353,12 @@ function update() {
     spawnPickup();
   }
 
+  fireTimer++;
+  if (fireTimer >= 130) {
+    fireTimer = 0;
+    spawnFireTarget();
+  }
+
   if (invulnTimer > 0) invulnTimer--;
 
   // Update traffic
@@ -356,6 +404,28 @@ function update() {
 
     if (p.y > H + 50) {
       pickups.splice(i, 1);
+    }
+  }
+
+  // Update fire targets (extinguish when truck sprays/passes near)
+  for (let i = fireTargets.length - 1; i >= 0; i--) {
+    const f = fireTargets[i];
+    f.y += speed;
+
+    if (!f.extinguished) {
+      const reachBox = { x: f.x - 45, y: f.y - 20, w: f.w + 90, h: f.h + 40 };
+      if (rectsOverlap(player, reachBox)) {
+        f.extinguished = true;
+        score += 150;
+        feedbackTimer = 40;
+        feedbackText = "FIRE OUT! +150";
+        feedbackColor = "#38bdf8";
+        addParticles(f.x + f.w / 2, f.y + f.h / 2, "#38bdf8", 18);
+      }
+    }
+
+    if (f.y > H + 100) {
+      fireTargets.splice(i, 1);
     }
   }
 
@@ -613,6 +683,80 @@ function drawPickups() {
   }
 }
 
+function drawAnimatedFlame(cx, cy, scale = 1) {
+  const flicker = Math.sin(sirenTimer * 0.35 + cx) * 3 * scale;
+  const h = 26 * scale + flicker;
+  const w = 16 * scale;
+
+  // Outer flame (orange-red)
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - h);
+  ctx.quadraticCurveTo(cx + w, cy - h * 0.35, cx + w * 0.7, cy);
+  ctx.quadraticCurveTo(cx, cy + 6 * scale, cx - w * 0.7, cy);
+  ctx.quadraticCurveTo(cx - w, cy - h * 0.35, cx, cy - h);
+  ctx.fillStyle = "#f97316";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#0f172a";
+  ctx.stroke();
+
+  // Inner flame (bright yellow)
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - h * 0.65);
+  ctx.quadraticCurveTo(cx + w * 0.45, cy - h * 0.2, cx + w * 0.3, cy);
+  ctx.quadraticCurveTo(cx, cy + 3 * scale, cx - w * 0.3, cy);
+  ctx.quadraticCurveTo(cx - w * 0.45, cy - h * 0.2, cx, cy - h * 0.65);
+  ctx.fillStyle = "#fde047";
+  ctx.fill();
+}
+
+function drawFireTargets() {
+  for (const f of fireTargets) {
+    const cx = f.x + f.w / 2;
+    const cy = f.y + f.h / 2;
+
+    if (f.kind === "zone") {
+      // Designated fire zone circle
+      ctx.beginPath();
+      ctx.arc(cx, cy, f.w / 2, 0, Math.PI * 2);
+      ctx.fillStyle = f.extinguished ? "rgba(56, 189, 248, 0.25)" : "rgba(239, 68, 68, 0.28)";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = f.extinguished ? "#38bdf8" : "#facc15";
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (f.kind === "vehicle") {
+      // Burning vehicle
+      drawRoundedRect(f.x, f.y, f.w, f.h, 10, "#475569", "#0f172a", 3);
+      drawRoundedRect(f.x + 6, f.y + 12, f.w - 12, 16, 4, "#1e293b", "#0f172a", 2);
+    } else if (f.kind === "building") {
+      // Burning building patch
+      drawRoundedRect(f.x, f.y, f.w, f.h, 10, "#991b1b", "#0f172a", 3);
+    }
+
+    if (!f.extinguished) {
+      // Animated flame sprites
+      drawAnimatedFlame(cx - 10, cy + 6, 0.9);
+      drawAnimatedFlame(cx + 10, cy + 8, 0.85);
+      drawAnimatedFlame(cx, cy - 2, 1.15);
+
+      // Clear visual indicator badge
+      const pulse = 1 + Math.sin(sirenTimer * 0.2) * 0.08;
+      ctx.save();
+      ctx.translate(cx, f.y - 14);
+      ctx.scale(pulse, pulse);
+      drawRoundedRect(-30, -11, 60, 20, 8, "#ef4444", "#0f172a", 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 11px 'Trebuchet MS', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🔥 FIRE!", 0, -1);
+      ctx.restore();
+    }
+  }
+}
+
 function drawParticles() {
   for (const pt of particles) {
     ctx.globalAlpha = Math.max(0, pt.life / 40);
@@ -633,6 +777,7 @@ function render() {
     ctx.translate(dx, dy);
   }
   drawEnvironment();
+  drawFireTargets();
   drawPickups();
   drawTraffic();
   drawFireTruck();
