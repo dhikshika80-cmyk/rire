@@ -50,9 +50,6 @@ window.addEventListener("keydown", (e) => {
   keys[e.code] = true;
   if (e.code === "Space" && state === "playing") {
     e.preventDefault();
-    if (boostTimer <= 0) {
-      boostTimer = 90; // 1.5s siren boost
-    }
   }
 });
 window.addEventListener("keyup", (e) => {
@@ -407,20 +404,23 @@ function update() {
     }
   }
 
-  // Update fire targets (extinguish when truck sprays/passes near)
+  // Update fire targets & active water deployment (SPACE)
+  const WATER_RANGE = 230;
+  const nozzleX = player.x + player.w / 2;
+  const nozzleY = player.y + 24;
+  let activeWaterTarget = null;
+
   for (let i = fireTargets.length - 1; i >= 0; i--) {
     const f = fireTargets[i];
     f.y += speed;
 
-    if (!f.extinguished) {
-      const reachBox = { x: f.x - 45, y: f.y - 20, w: f.w + 90, h: f.h + 40 };
-      if (rectsOverlap(player, reachBox)) {
-        f.extinguished = true;
-        score += 150;
-        feedbackTimer = 40;
-        feedbackText = "FIRE OUT! +150";
-        feedbackColor = "#38bdf8";
-        addParticles(f.x + f.w / 2, f.y + f.h / 2, "#38bdf8", 18);
+    if (!f.extinguished && keys["Space"]) {
+      const tx = f.x + f.w / 2;
+      const ty = f.y + f.h / 2;
+      const dist = Math.hypot(tx - nozzleX, ty - nozzleY);
+      const inDirection = ty <= player.y + player.h * 0.65; // ahead or alongside
+      if (dist <= WATER_RANGE && inDirection) {
+        activeWaterTarget = { x: tx, y: ty, target: f };
       }
     }
 
@@ -428,6 +428,17 @@ function update() {
       fireTargets.splice(i, 1);
     }
   }
+
+  if (keys["Space"] && activeWaterTarget) {
+    const f = activeWaterTarget.target;
+    f.extinguished = true;
+    score += 150;
+    feedbackTimer = 40;
+    feedbackText = "FIRE OUT! +150";
+    feedbackColor = "#38bdf8";
+    addParticles(activeWaterTarget.x, activeWaterTarget.y, "#38bdf8", 18);
+  }
+  player.waterTarget = keys["Space"] ? activeWaterTarget : null;
 
   // Update particles
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -757,6 +768,43 @@ function drawFireTargets() {
   }
 }
 
+function drawWaterStream() {
+  if (state !== "playing" || !keys["Space"]) return;
+
+  const nozzleX = player.x + player.w / 2;
+  const nozzleY = player.y + 24;
+  const targetX = player.waterTarget ? player.waterTarget.x : nozzleX;
+  const targetY = player.waterTarget ? player.waterTarget.y : nozzleY - 120;
+
+  ctx.save();
+  // Outer water jet
+  ctx.beginPath();
+  ctx.moveTo(nozzleX, nozzleY);
+  ctx.lineTo(targetX, targetY);
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+  ctx.lineWidth = 12;
+  ctx.lineCap = "round";
+  ctx.stroke();
+
+  // Inner bright core
+  ctx.beginPath();
+  ctx.moveTo(nozzleX, nozzleY);
+  ctx.lineTo(targetX, targetY);
+  ctx.strokeStyle = "#e0f2fe";
+  ctx.lineWidth = 5;
+  ctx.setLineDash([12, 8]);
+  ctx.lineDashOffset = -sirenTimer * 3;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Splash ring at end of stream
+  ctx.beginPath();
+  ctx.arc(targetX, targetY, 12 + Math.sin(sirenTimer * 0.5) * 3, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(186, 230, 253, 0.7)";
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawParticles() {
   for (const pt of particles) {
     ctx.globalAlpha = Math.max(0, pt.life / 40);
@@ -781,6 +829,7 @@ function render() {
   drawPickups();
   drawTraffic();
   drawFireTruck();
+  drawWaterStream();
   drawParticles();
   ctx.restore();
 
