@@ -79,6 +79,8 @@ let fireTargets = [];
 let fireTimer = 0;
 let cleanStreak = 0;
 let floatingPopups = [];
+let level = 1;
+let guidedRouteActive = false;
 
 // Initialize roadside cartoon buildings & intersections
 function initBuildings() {
@@ -126,7 +128,26 @@ function resetGame() {
   fireTimer = 0;
   cleanStreak = 0;
   floatingPopups = [];
+  level = 1;
+  guidedRouteActive = true;
   initBuildings();
+
+  // Level 1: Spawn the first emergency straight ahead with a guided route
+  fireTargets.push({
+    kind: "zone",
+    x: W / 2 - 30,
+    y: 40,
+    w: 60,
+    h: 60,
+    intensity: 100,
+    maxIntensity: 100,
+    extinguished: false,
+    isFirstEmergency: true,
+  });
+
+  feedbackTimer = 95;
+  feedbackText = "LEVEL 1: FOLLOW ROUTE TO FIRE!";
+  feedbackColor = "#facc15";
   updateHUD();
 }
 
@@ -361,9 +382,10 @@ function update() {
     addPopup(player.x + player.w / 2, player.y - 12, "+25 CLEAN DRIVE!", "#4ade80");
   }
 
-  // Spawning
+  // Spawning (Level 1 has minimal obstacles for a guided starter stage)
   spawnTimer++;
-  const spawnInterval = Math.max(28, 65 - Math.floor(score / 250));
+  const baseInterval = level === 1 && score < 400 ? 95 : 65;
+  const spawnInterval = Math.max(28, baseInterval - Math.floor(score / 250));
   if (spawnTimer >= spawnInterval) {
     spawnTimer = 0;
     spawnTraffic();
@@ -475,6 +497,7 @@ function update() {
     }
     if (f.intensity <= 0 && !f.extinguished) {
       f.extinguished = true;
+      if (f.isFirstEmergency) guidedRouteActive = false;
       let pts = 150;
       let tag = "FIRE OUT!";
       if (f.y < H * 0.5 || speed >= 7.5) {
@@ -784,6 +807,33 @@ function drawAnimatedFlame(cx, cy, scale = 1) {
   ctx.fill();
 }
 
+function drawGuidedRoute() {
+  if (!guidedRouteActive || state !== "playing") return;
+  const firstFire = fireTargets.find((f) => f.isFirstEmergency && !f.extinguished);
+  if (!firstFire) {
+    guidedRouteActive = false;
+    return;
+  }
+
+  const startX = player.x + player.w / 2;
+  const startY = player.y - 12;
+  const endX = firstFire.x + firstFire.w / 2;
+  const endY = firstFire.y + firstFire.h + 10;
+  if (startY <= endY) return;
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
+  ctx.lineWidth = 6;
+  ctx.setLineDash([16, 14]);
+  ctx.lineDashOffset = -sirenTimer * 2;
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(endX, endY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
 function drawFireTargets() {
   for (const f of fireTargets) {
     const cx = f.x + f.w / 2;
@@ -915,6 +965,7 @@ function render() {
     ctx.translate(dx, dy);
   }
   drawEnvironment();
+  drawGuidedRoute();
   drawFireTargets();
   drawPickups();
   drawTraffic();
