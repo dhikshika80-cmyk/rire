@@ -2,6 +2,7 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
 // HUD elements
+const levelEl = document.getElementById("levelValue");
 const scoreEl = document.getElementById("scoreValue");
 const speedEl = document.getElementById("speedValue");
 const waterEl = document.getElementById("waterValue");
@@ -9,6 +10,7 @@ const firesEl = document.getElementById("firesValue");
 const timeEl = document.getElementById("timeValue");
 const livesEl = document.getElementById("livesValue");
 const bestEl = document.getElementById("bestValue");
+const objectiveEl = document.getElementById("objectiveText");
 
 // Overlay elements
 const overlay = document.getElementById("overlay");
@@ -323,6 +325,7 @@ startBtn.addEventListener("click", () => {
 });
 
 function updateHUD() {
+  levelEl.textContent = level;
   scoreEl.textContent = Math.floor(score);
   const mph = Math.round(speed * 11);
   speedEl.textContent = `${mph} MPH`;
@@ -332,6 +335,10 @@ function updateHUD() {
   timeEl.textContent = `${Math.max(0, Math.ceil(timeLeft))}s`;
   timeEl.style.color = timeLeft <= 10 ? "#ef4444" : "#facc15";
   livesEl.textContent = "❤️".repeat(Math.max(0, lives));
+  objectiveEl.textContent =
+    level === 1
+      ? `Objective: Follow the route & extinguish ${levelGoal} fires (${firesExtinguished}/${levelGoal})`
+      : `Objective: Hit Switches #1→#2, conserve water (${Math.ceil(water)}%), & extinguish ${levelGoal} fires (${firesExtinguished}/${levelGoal})`;
 }
 
 // Spawn traffic car, cone, parked vehicle, or road barrier

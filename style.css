@@ -48,11 +48,25 @@ body {
   border-radius: 18px;
   padding: 8px 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   box-shadow: 0 6px 0 var(--hud-border);
   color: #ffffff;
+}
+
+.objective-bar {
+  width: 100%;
+  background: #0f172a;
+  border: 2px solid #334155;
+  border-radius: 10px;
+  padding: 4px 12px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #fde047;
+  text-align: center;
+  letter-spacing: 0.3px;
 }
 
 .hud-brand {
