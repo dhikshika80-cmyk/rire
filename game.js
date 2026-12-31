@@ -5,6 +5,7 @@ const ctx = canvas.getContext("2d");
 const scoreEl = document.getElementById("scoreValue");
 const speedEl = document.getElementById("speedValue");
 const waterEl = document.getElementById("waterValue");
+const firesEl = document.getElementById("firesValue");
 const livesEl = document.getElementById("livesValue");
 const bestEl = document.getElementById("bestValue");
 
@@ -80,6 +81,8 @@ let fireTimer = 0;
 let cleanStreak = 0;
 let floatingPopups = [];
 let level = 1;
+let firesExtinguished = 0;
+let levelGoal = 5;
 let guidedRouteActive = false;
 let tutorialStep = 0; // 0: steer, 1: accel, 2: brake, 3: water, 4: done
 
@@ -130,22 +133,46 @@ function resetGame() {
   cleanStreak = 0;
   floatingPopups = [];
   level = 1;
+  firesExtinguished = 0;
+  levelGoal = 5;
   guidedRouteActive = true;
   tutorialStep = 0;
   initBuildings();
 
-  // Level 1: Spawn the first emergency straight ahead with a guided route
-  fireTargets.push({
-    kind: "zone",
-    x: W / 2 - 30,
-    y: 40,
-    w: 60,
-    h: 60,
-    intensity: 100,
-    maxIntensity: 100,
-    extinguished: false,
-    isFirstEmergency: true,
-  });
+  // Level 1: Spawn multiple fire targets along the route
+  fireTargets.push(
+    {
+      kind: "zone",
+      x: W / 2 - 30,
+      y: 40,
+      w: 60,
+      h: 60,
+      intensity: 100,
+      maxIntensity: 100,
+      extinguished: false,
+      isFirstEmergency: true,
+    },
+    {
+      kind: "vehicle",
+      x: ROAD_LEFT + LANE_WIDTH * 0.5 - 22,
+      y: -220,
+      w: 44,
+      h: 74,
+      intensity: 100,
+      maxIntensity: 100,
+      extinguished: false,
+    },
+    {
+      kind: "building",
+      x: ROAD_RIGHT + 45,
+      y: -440,
+      w: 70,
+      h: 70,
+      intensity: 100,
+      maxIntensity: 100,
+      extinguished: false,
+    }
+  );
 
   feedbackTimer = 95;
   feedbackText = "LEVEL 1: FOLLOW ROUTE TO FIRE!";
@@ -182,6 +209,7 @@ function updateHUD() {
   speedEl.textContent = `${mph} MPH`;
   waterEl.textContent = `${Math.ceil(water)}%`;
   waterEl.style.color = water <= 0 ? "#ef4444" : "#7dd3fc";
+  firesEl.textContent = `${firesExtinguished}/${levelGoal}`;
   livesEl.textContent = "❤️".repeat(Math.max(0, lives));
 }
 
@@ -514,6 +542,7 @@ function update() {
     if (f.intensity <= 0 && !f.extinguished) {
       f.extinguished = true;
       if (f.isFirstEmergency) guidedRouteActive = false;
+      firesExtinguished++;
       let pts = 150;
       let tag = "FIRE OUT!";
       if (f.y < H * 0.5 || speed >= 7.5) {
@@ -529,6 +558,16 @@ function update() {
       feedbackColor = "#22c55e";
       addPopup(activeWaterTarget.x, activeWaterTarget.y - 20, `+${pts}`, "#facc15");
       addParticles(activeWaterTarget.x, activeWaterTarget.y, "#38bdf8", 18);
+
+      if (firesExtinguished >= levelGoal) {
+        level++;
+        firesExtinguished = 0;
+        levelGoal += 2;
+        score += 300;
+        feedbackTimer = 75;
+        feedbackText = `ROUTE COMPLETE! LEVEL ${level} (+300)`;
+        feedbackColor = "#facc15";
+      }
     }
   }
   player.waterTarget = canSpray ? activeWaterTarget : null;
@@ -961,6 +1000,25 @@ function drawWaterStream() {
   ctx.restore();
 }
 
+function drawTargetMarkers() {
+  if (state !== "playing") return;
+  for (const f of fireTargets) {
+    if (f.extinguished) continue;
+    // Show an overhead target marker at the top edge for upcoming off-screen fires
+    if (f.y + f.h < 0) {
+      const mx = Math.max(ROAD_LEFT + 20, Math.min(ROAD_RIGHT - 20, f.x + f.w / 2));
+      ctx.save();
+      drawRoundedRect(mx - 22, 8, 44, 22, 8, "#ef4444", "#0f172a", 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 11px 'Trebuchet MS', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("▲ 🔥", mx, 19);
+      ctx.restore();
+    }
+  }
+}
+
 function drawParticles() {
   for (const pt of particles) {
     ctx.globalAlpha = Math.max(0, pt.life / 40);
@@ -1013,6 +1071,7 @@ function render() {
   drawFireTruck();
   drawWaterStream();
   drawParticles();
+  drawTargetMarkers();
 
   // Draw floating score popups
   for (const pop of floatingPopups) {
