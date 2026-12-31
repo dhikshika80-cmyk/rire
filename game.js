@@ -89,6 +89,30 @@ let fireTargets = [];
 let fireTimer = 0;
 let switches = [];
 let switchTimer = 0;
+let switchSeqExpected = 1;
+
+// Web Audio API synthesized feedback for switch activation
+let audioCtx = null;
+function playSwitchSound(success = true) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = success ? "triangle" : "sawtooth";
+    osc.frequency.setValueAtTime(success ? 520 : 180, audioCtx.currentTime);
+    if (success) {
+      osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.14);
+    }
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.18);
+  } catch (_) {
+    // Ignore audio errors if blocked by browser autoplay policy
+  }
+}
 let cleanStreak = 0;
 let floatingPopups = [];
 let level = 1;
@@ -147,6 +171,7 @@ function resetGame() {
   fireTimer = 0;
   switches = [];
   switchTimer = 0;
+  switchSeqExpected = 1;
   cleanStreak = 0;
   floatingPopups = [];
   level = 1;
@@ -251,6 +276,7 @@ function nextLevel() {
   pickups = [];
   switches = [];
   switchTimer = 0;
+  switchSeqExpected = 1;
   initBuildings();
   state = "playing";
   overlay.classList.add("hidden");
@@ -375,13 +401,15 @@ function spawnFireTarget() {
   }
 }
 
-// Spawn interactive environmental switch
+// Spawn interactive environmental switch (with sequence #1 or #2)
 function spawnSwitch() {
   const lane = Math.floor(Math.random() * LANE_COUNT);
   const laneCenter = ROAD_LEFT + lane * LANE_WIDTH + LANE_WIDTH / 2;
   const kind = Math.random() < 0.6 ? "barrier_gate" : "signal_green";
+  const seq = switchSeqExpected <= 2 ? switchSeqExpected : 1;
   switches.push({
     kind,
+    seq,
     x: laneCenter - 26,
     y: -60,
     w: 52,
@@ -622,25 +650,40 @@ function update() {
     sw.y += speed;
 
     if (!sw.activated && rectsOverlap(player, sw)) {
-      sw.activated = true;
-      score += 75;
-      addPopup(sw.x + sw.w / 2, sw.y, "+75 SWITCH!", "#22c55e");
-      addParticles(sw.x + sw.w / 2, sw.y + sw.h / 2, "#22c55e", 14);
+      if (sw.seq === switchSeqExpected) {
+        sw.activated = true;
+        playSwitchSound(true);
+        score += 75;
+        addPopup(sw.x + sw.w / 2, sw.y, `+75 SEQ #${sw.seq}!`, "#22c55e");
+        addParticles(sw.x + sw.w / 2, sw.y + sw.h / 2, "#22c55e", 14);
+        switchSeqExpected = switchSeqExpected === 1 ? 2 : 1;
 
-      if (sw.kind === "barrier_gate") {
-        // Open/clear all road barriers on screen
-        traffic = traffic.filter((t) => t.type !== "barrier");
-        feedbackTimer = 45;
-        feedbackText = "🚧 BARRIERS OPENED!";
-        feedbackColor = "#22c55e";
-      } else {
-        // Green traffic signal: boost traffic cars forward out of the way
-        for (const t of traffic) {
-          if (t.type === "car") t.vy = -4;
+        // Unlock any locked fire targets once sequence 2 completes
+        if (switchSeqExpected === 1) {
+          for (const f of fireTargets) {
+            if (f.locked) f.locked = false;
+          }
+          feedbackTimer = 45;
+          feedbackText = "🔓 ROUTE UNLOCKED!";
+          feedbackColor = "#22c55e";
+        } else if (sw.kind === "barrier_gate") {
+          traffic = traffic.filter((t) => t.type !== "barrier");
+          feedbackTimer = 45;
+          feedbackText = "🚧 BARRIERS OPENED!";
+          feedbackColor = "#22c55e";
+        } else {
+          for (const t of traffic) {
+            if (t.type === "car") t.vy = -4;
+          }
+          feedbackTimer = 45;
+          feedbackText = "🚦 GREEN SIGNAL!";
+          feedbackColor = "#38bdf8";
         }
-        feedbackTimer = 45;
-        feedbackText = "🚦 GREEN SIGNAL!";
-        feedbackColor = "#38bdf8";
+      } else {
+        playSwitchSound(false);
+        feedbackTimer = 35;
+        feedbackText = `NEED SWITCH #${switchSeqExpected} FIRST!`;
+        feedbackColor = "#ef4444";
       }
     }
 
@@ -1181,7 +1224,7 @@ function drawSwitches() {
     ctx.font = "900 11px 'Trebuchet MS', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(sw.activated ? "✅ ON" : sw.kind === "barrier_gate" ? "⚡ GATE" : "🚦 GO", cx, cy);
+    ctx.fillText(sw.activated ? "✅ ON" : `#${sw.seq} ${sw.kind === "barrier_gate" ? "GATE" : "GO"}`, cx, cy);
   }
 }
 
