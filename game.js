@@ -497,36 +497,41 @@ function drawFireTruck() {
   drawRoundedRect(x - 5, y + h - 32, 8, 20, 3, "#0f172a", null);
   drawRoundedRect(x + w - 3, y + h - 32, 8, 20, 3, "#0f172a", null);
 
-  // Truck body
+  // Truck body (red)
   drawRoundedRect(x, y, w, h, 12, "#ef4444", "#0f172a", 3);
 
   // Cab windshield
   drawRoundedRect(x + 7, y + 10, w - 14, 18, 6, "#bae6fd", "#0f172a", 2);
 
-  // White stripe
+  // White racing stripe
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(x + 3, y + 36, w - 6, 8);
+  ctx.fillRect(x + 3, y + 36, w - 6, 7);
 
-  // Ladder on roof
-  drawRoundedRect(x + 14, y + 48, w - 28, 36, 4, "#e2e8f0", "#0f172a", 2);
+  // Water tank (rear/mid section)
+  drawRoundedRect(x + 6, y + 46, w - 12, 38, 6, "#38bdf8", "#0f172a", 2);
+  drawRoundedRect(x + 9, y + 50, w - 18, 6, 3, "#bae6fd", null);
+
+  // Ladder on roof (centered over tank)
+  drawRoundedRect(x + 15, y + 44, w - 30, 42, 4, "#e2e8f0", "#0f172a", 2);
   ctx.strokeStyle = "#475569";
   ctx.lineWidth = 2;
-  for (let ly = y + 54; ly < y + 82; ly += 8) {
+  for (let ly = y + 50; ly < y + 84; ly += 8) {
     ctx.beginPath();
-    ctx.moveTo(x + 16, ly);
-    ctx.lineTo(x + w - 16, ly);
+    ctx.moveTo(x + 17, ly);
+    ctx.lineTo(x + w - 17, ly);
     ctx.stroke();
   }
 
-  // Flashing Siren Lights
+  // Emergency lightbar & flashing siren lights
+  drawRoundedRect(x + 8, y + 29, w - 16, 7, 3, "#1e293b", "#0f172a", 1.5);
   const redActive = Math.floor(sirenTimer / 8) % 2 === 0;
   ctx.beginPath();
-  ctx.arc(x + 15, y + 32, 6, 0, Math.PI * 2);
+  ctx.arc(x + 15, y + 32.5, 5, 0, Math.PI * 2);
   ctx.fillStyle = redActive ? "#ff0000" : "#7f1d1d";
   ctx.fill();
 
   ctx.beginPath();
-  ctx.arc(x + w - 15, y + 32, 6, 0, Math.PI * 2);
+  ctx.arc(x + w - 15, y + 32.5, 5, 0, Math.PI * 2);
   ctx.fillStyle = !redActive ? "#38bdf8" : "#1e3a8a";
   ctx.fill();
 }
