@@ -81,6 +81,7 @@ let cleanStreak = 0;
 let floatingPopups = [];
 let level = 1;
 let guidedRouteActive = false;
+let tutorialStep = 0; // 0: steer, 1: accel, 2: brake, 3: water, 4: done
 
 // Initialize roadside cartoon buildings & intersections
 function initBuildings() {
@@ -130,6 +131,7 @@ function resetGame() {
   floatingPopups = [];
   level = 1;
   guidedRouteActive = true;
+  tutorialStep = 0;
   initBuildings();
 
   // Level 1: Spawn the first emergency straight ahead with a guided route
@@ -302,6 +304,20 @@ function update() {
     // Gentle idle road scroll on start screen
     roadOffset = (roadOffset + 2) % 60;
     return;
+  }
+
+  // Interactive Tutorial Progression
+  if (tutorialStep === 0 && (keys["ArrowLeft"] || keys["KeyA"] || keys["ArrowRight"] || keys["KeyD"])) {
+    tutorialStep = 1;
+  } else if (tutorialStep === 1 && (keys["ArrowUp"] || keys["KeyW"])) {
+    tutorialStep = 2;
+  } else if (tutorialStep === 2 && (keys["ArrowDown"] || keys["KeyS"])) {
+    tutorialStep = 3;
+  } else if (tutorialStep === 3 && keys["Space"] && water > 0) {
+    tutorialStep = 4;
+    feedbackTimer = 50;
+    feedbackText = "TUTORIAL COMPLETE!";
+    feedbackColor = "#22c55e";
   }
 
   // Speed, Acceleration, Friction & Speed Limits
@@ -956,6 +972,31 @@ function drawParticles() {
   ctx.globalAlpha = 1;
 }
 
+function drawTutorialPrompt() {
+  if (state !== "playing" || tutorialStep >= 4) return;
+
+  const prompts = [
+    "STEP 1/4: Press ◀ ▶ or A / D to STEER",
+    "STEP 2/4: Press ▲ or W to ACCELERATE",
+    "STEP 3/4: Press ▼ or S to BRAKE",
+    "STEP 4/4: Hold SPACE near a fire to DEPLOY WATER",
+  ];
+  const text = prompts[tutorialStep];
+  const boxW = 470;
+  const boxH = 38;
+  const bx = W / 2 - boxW / 2;
+  const by = H - 52;
+
+  ctx.save();
+  drawRoundedRect(bx, by, boxW, boxH, 12, "rgba(15, 23, 42, 0.88)", "#facc15", 3);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 15px 'Trebuchet MS', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, W / 2, by + boxH / 2);
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, W, H);
   ctx.save();
@@ -987,6 +1028,7 @@ function render() {
     ctx.restore();
   }
   ctx.restore();
+  drawTutorialPrompt();
 
   if (feedbackTimer > 0) {
     ctx.save();
