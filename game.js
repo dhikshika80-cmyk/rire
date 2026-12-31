@@ -210,7 +210,42 @@ function gameOver(reason = "Great driving, Chief! Ready for another rescue run?"
   overlay.classList.remove("hidden");
 }
 
-startBtn.addEventListener("click", startGame);
+function levelComplete(missionPts) {
+  state = "levelcomplete";
+  if (score > bestScore) {
+    bestScore = Math.floor(score);
+    localStorage.setItem("fireTruckRunBest", bestScore);
+    bestEl.textContent = bestScore;
+  }
+  overlayTitle.textContent = `LEVEL ${level} COMPLETE!`;
+  overlaySubtitle.textContent = `Mission Bonus: +${missionPts} | Fires: ${totalFiresExtinguished} | Collisions: ${collisionsCount}`;
+  finalScoreValue.textContent = Math.floor(score);
+  finalScoreBox.classList.remove("hidden");
+  startBtn.textContent = "CONTINUE";
+  overlay.classList.remove("hidden");
+}
+
+function nextLevel() {
+  level++;
+  firesExtinguished = 0;
+  levelGoal += 2;
+  timeLeft += 25;
+  water = MAX_WATER;
+  traffic = [];
+  fireTargets = [];
+  pickups = [];
+  state = "playing";
+  overlay.classList.add("hidden");
+  updateHUD();
+}
+
+startBtn.addEventListener("click", () => {
+  if (state === "levelcomplete") {
+    nextLevel();
+  } else {
+    startGame();
+  }
+});
 
 function updateHUD() {
   scoreEl.textContent = Math.floor(score);
@@ -531,6 +566,13 @@ function update() {
     feedbackColor = "#ef4444";
   }
 
+  // Lose condition: mission impossible if out of water with no pickups left
+  if (water <= 0 && pickups.length === 0 && firesExtinguished < levelGoal) {
+    updateHUD();
+    gameOver("Out of water! Mission impossible.");
+    return;
+  }
+
   if (canSpray) {
     water = Math.max(0, water - 0.35);
     waterUsed += 0.35;
@@ -586,14 +628,10 @@ function update() {
         const timeBonus = Math.ceil(timeLeft) * 5;
         const cleanBonus = collisionsCount === 0 ? 100 : 0;
         const missionPts = 300 + timeBonus + cleanBonus;
-        level++;
-        firesExtinguished = 0;
-        levelGoal += 2;
-        timeLeft += 25;
         score += missionPts;
-        feedbackTimer = 85;
-        feedbackText = `MISSION COMPLETE! +${missionPts}`;
-        feedbackColor = "#facc15";
+        updateHUD();
+        levelComplete(missionPts);
+        return;
       }
     }
   }
