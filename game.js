@@ -95,24 +95,51 @@ let switchSeqExpected = 1;
 
 // Web Audio API synthesized feedback for switch activation
 let audioCtx = null;
-function playSwitchSound(success = true) {
+function playTone(freq, endFreq, duration, type = "sine", vol = 0.08) {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    osc.type = success ? "triangle" : "sawtooth";
-    osc.frequency.setValueAtTime(success ? 520 : 180, audioCtx.currentTime);
-    if (success) {
-      osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.14);
-    }
-    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + duration);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
     osc.start();
-    osc.stop(audioCtx.currentTime + 0.18);
-  } catch (_) {
-    // Ignore audio errors if blocked by browser autoplay policy
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (_) {}
+}
+
+function playSwitchSound(success = true) {
+  playTone(success ? 520 : 180, success ? 880 : 140, 0.18, success ? "triangle" : "sawtooth", 0.12);
+}
+
+function playCollisionSound() {
+  playTone(130, 55, 0.22, "sawtooth", 0.15);
+}
+
+function playMissionCompleteSound() {
+  playTone(523, 523, 0.12, "triangle", 0.12);
+  setTimeout(() => playTone(659, 659, 0.12, "triangle", 0.12), 110);
+  setTimeout(() => playTone(784, 1046, 0.25, "triangle", 0.14), 220);
+}
+
+function updateAudioEffects() {
+  if (state !== "playing") return;
+  // Subtle engine hum every 10 frames
+  if (sirenTimer % 10 === 0) {
+    playTone(65 + speed * 5, null, 0.09, "triangle", 0.025);
+  }
+  // Alternating fire truck siren every 28 frames
+  if (sirenTimer % 28 === 0) {
+    const high = Math.floor(sirenTimer / 28) % 2 === 0;
+    playTone(high ? 720 : 540, high ? 660 : 490, 0.22, "sine", 0.03);
+  }
+  // Water spray effect
+  if (player.isSpraying && sirenTimer % 5 === 0) {
+    playTone(320 + Math.random() * 140, 220, 0.06, "sine", 0.035);
   }
 }
 let cleanStreak = 0;
@@ -503,7 +530,8 @@ function update() {
     return;
   }
 
-  // Countdown timer
+  // Countdown timer & audio effects
+  updateAudioEffects();
   timeLeft -= 1 / 60;
   if (timeLeft <= 0) {
     timeLeft = 0;
@@ -644,6 +672,7 @@ function update() {
       cleanStreak = 0;
       invulnTimer = 75;
       shakeTimer = 14;
+      playCollisionSound();
       speed = Math.max(3.0, speed * 0.6);
       feedbackTimer = 45;
       feedbackText = t.type === "cone" ? "CONE HIT! -1 LIFE" : "CRASH! -1 LIFE";
@@ -810,6 +839,7 @@ function update() {
         const cleanBonus = collisionsCount === 0 ? 100 : 0;
         const missionPts = 300 + timeBonus + cleanBonus;
         score += missionPts;
+        playMissionCompleteSound();
         updateHUD();
         levelComplete(missionPts);
         return;
