@@ -49,6 +49,7 @@
           <span class="stat-label">BEST</span>
           <span id="bestValue" class="stat-value">0</span>
         </div>
+        <button id="pauseBtn" class="hud-pause-btn" title="Pause (P / Esc)">⏸</button>
       </div>
       <div id="objectiveBar" class="objective-bar">
         🎯 <span id="objectiveText">Objective: Extinguish 5 fires before time runs out!</span>
@@ -73,13 +74,22 @@
             <strong id="finalScoreValue">0</strong>
           </div>
 
+          <div id="levelSelectBox" class="level-select">
+            <button id="lvl1Btn" class="level-btn active" type="button">Level 1: Starter</button>
+            <button id="lvl2Btn" class="level-btn" type="button">Level 2: Narrow City</button>
+          </div>
+
           <div class="controls-guide">
             <div class="control-item"><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> Steer</div>
             <div class="control-item"><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> Speed</div>
-            <div class="control-item"><kbd>SPACE</kbd> Deploy Water</div>
+            <div class="control-item"><kbd>SPACE</kbd> Deploy Water &nbsp;|&nbsp; <kbd>P</kbd> Pause</div>
           </div>
 
-          <button id="startBtn" class="cartoon-btn">START RACE!</button>
+          <div class="overlay-actions">
+            <button id="startBtn" class="cartoon-btn">START RACE!</button>
+            <button id="restartBtn" class="cartoon-btn secondary hidden">RESTART</button>
+            <button id="menuBtn" class="cartoon-btn secondary hidden">MAIN MENU</button>
+          </div>
         </div>
       </div>
     </main>
