@@ -4,6 +4,7 @@ const ctx = canvas.getContext("2d");
 // HUD elements
 const scoreEl = document.getElementById("scoreValue");
 const speedEl = document.getElementById("speedValue");
+const waterEl = document.getElementById("waterValue");
 const livesEl = document.getElementById("livesValue");
 const bestEl = document.getElementById("bestValue");
 
@@ -29,6 +30,8 @@ let state = "start"; // "start" | "playing" | "gameover"
 let score = 0;
 let bestScore = Number(localStorage.getItem("fireTruckRunBest") || 0);
 let lives = 3;
+const MAX_WATER = 100;
+let water = MAX_WATER;
 let baseSpeed = 5.5;
 let speed = baseSpeed;
 let roadOffset = 0;
@@ -105,6 +108,7 @@ function initBuildings() {
 function resetGame() {
   score = 0;
   lives = 3;
+  water = MAX_WATER;
   baseSpeed = 5.5;
   speed = baseSpeed;
   boostTimer = 0;
@@ -149,6 +153,8 @@ function updateHUD() {
   scoreEl.textContent = Math.floor(score);
   const mph = Math.round(speed * 11);
   speedEl.textContent = `${mph} MPH`;
+  waterEl.textContent = `${Math.ceil(water)}%`;
+  waterEl.style.color = water <= 0 ? "#ef4444" : "#7dd3fc";
   livesEl.textContent = "❤️".repeat(Math.max(0, lives));
 }
 
@@ -400,6 +406,7 @@ function update() {
     const hitBox = { x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2 };
     if (rectsOverlap(player, hitBox)) {
       score += 50;
+      water = Math.min(MAX_WATER, water + 25);
       addParticles(p.x, p.y, "#38bdf8", 12);
       pickups.splice(i, 1);
       continue;
@@ -415,12 +422,23 @@ function update() {
   const nozzleX = player.x + player.w / 2;
   const nozzleY = player.y + 24;
   let activeWaterTarget = null;
+  const canSpray = keys["Space"] && water > 0;
+
+  if (keys["Space"] && water <= 0 && feedbackTimer <= 0) {
+    feedbackTimer = 30;
+    feedbackText = "TANK EMPTY!";
+    feedbackColor = "#ef4444";
+  }
+
+  if (canSpray) {
+    water = Math.max(0, water - 0.35);
+  }
 
   for (let i = fireTargets.length - 1; i >= 0; i--) {
     const f = fireTargets[i];
     f.y += speed;
 
-    if (!f.extinguished && keys["Space"]) {
+    if (!f.extinguished && canSpray) {
       const tx = f.x + f.w / 2;
       const ty = f.y + f.h / 2;
       const dist = Math.hypot(tx - nozzleX, ty - nozzleY);
@@ -435,7 +453,7 @@ function update() {
     }
   }
 
-  if (keys["Space"] && activeWaterTarget) {
+  if (canSpray && activeWaterTarget) {
     const f = activeWaterTarget.target;
     f.intensity = Math.max(0, f.intensity - 2.6);
     if (sirenTimer % 3 === 0) {
@@ -450,7 +468,8 @@ function update() {
       addParticles(activeWaterTarget.x, activeWaterTarget.y, "#38bdf8", 18);
     }
   }
-  player.waterTarget = keys["Space"] ? activeWaterTarget : null;
+  player.waterTarget = canSpray ? activeWaterTarget : null;
+  player.isSpraying = canSpray;
 
   // Update particles
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -808,7 +827,7 @@ function drawFireTargets() {
 }
 
 function drawWaterStream() {
-  if (state !== "playing" || !keys["Space"]) return;
+  if (state !== "playing" || !player.isSpraying) return;
 
   const nozzleX = player.x + player.w / 2;
   const nozzleY = player.y + 24;

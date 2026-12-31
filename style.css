@@ -138,6 +138,10 @@ body {
   color: #38bdf8;
 }
 
+.water-pill .stat-value {
+  color: #7dd3fc;
+}
+
 /* Canvas Stage */
 .stage-wrap {
   position: relative;
