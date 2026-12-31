@@ -77,6 +77,8 @@ let buildings = [];
 let intersections = [];
 let fireTargets = [];
 let fireTimer = 0;
+let cleanStreak = 0;
+let floatingPopups = [];
 
 // Initialize roadside cartoon buildings & intersections
 function initBuildings() {
@@ -122,6 +124,8 @@ function resetGame() {
   particles = [];
   fireTargets = [];
   fireTimer = 0;
+  cleanStreak = 0;
+  floatingPopups = [];
   initBuildings();
   updateHUD();
 }
@@ -243,6 +247,10 @@ function spawnPickup() {
   });
 }
 
+function addPopup(x, y, text, color = "#facc15") {
+  floatingPopups.push({ x, y, text, color, life: 45 });
+}
+
 function addParticles(x, y, color, count = 10) {
   for (let i = 0; i < count; i++) {
     particles.push({
@@ -345,8 +353,13 @@ function update() {
     }
   }
 
-  // Score
+  // Score & Clean Driving Streak (avoiding collisions)
   score += speed * 0.18;
+  cleanStreak++;
+  if (cleanStreak > 0 && cleanStreak % 180 === 0) {
+    score += 25;
+    addPopup(player.x + player.w / 2, player.y - 12, "+25 CLEAN DRIVE!", "#4ade80");
+  }
 
   // Spawning
   spawnTimer++;
@@ -377,6 +390,7 @@ function update() {
 
     if (invulnTimer <= 0 && rectsOverlap(player, t)) {
       lives--;
+      cleanStreak = 0;
       invulnTimer = 75;
       shakeTimer = 14;
       speed = Math.max(3.0, speed * 0.6);
@@ -461,10 +475,20 @@ function update() {
     }
     if (f.intensity <= 0 && !f.extinguished) {
       f.extinguished = true;
-      score += 150;
+      let pts = 150;
+      let tag = "FIRE OUT!";
+      if (f.y < H * 0.5 || speed >= 7.5) {
+        pts += 50;
+        tag = "QUICK SAVE!";
+      }
+      if (water >= 50) {
+        pts += 30;
+      }
+      score += pts;
       feedbackTimer = 40;
-      feedbackText = "FIRE OUT! +150";
+      feedbackText = `${tag} +${pts}`;
       feedbackColor = "#22c55e";
+      addPopup(activeWaterTarget.x, activeWaterTarget.y - 20, `+${pts}`, "#facc15");
       addParticles(activeWaterTarget.x, activeWaterTarget.y, "#38bdf8", 18);
     }
   }
@@ -478,6 +502,14 @@ function update() {
     pt.y += pt.vy;
     pt.life--;
     if (pt.life <= 0) particles.splice(i, 1);
+  }
+
+  // Update floating score popups
+  for (let i = floatingPopups.length - 1; i >= 0; i--) {
+    const pop = floatingPopups[i];
+    pop.y -= 1.2;
+    pop.life--;
+    if (pop.life <= 0) floatingPopups.splice(i, 1);
   }
 
   updateHUD();
@@ -889,6 +921,20 @@ function render() {
   drawFireTruck();
   drawWaterStream();
   drawParticles();
+
+  // Draw floating score popups
+  for (const pop of floatingPopups) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, pop.life / 18);
+    ctx.font = "900 18px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#0f172a";
+    ctx.strokeText(pop.text, pop.x, pop.y);
+    ctx.fillStyle = pop.color;
+    ctx.fillText(pop.text, pop.x, pop.y);
+    ctx.restore();
+  }
   ctx.restore();
 
   if (feedbackTimer > 0) {
