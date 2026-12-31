@@ -40,7 +40,7 @@ let state = "start"; // "start" | "playing" | "gameover"
 let score = 0;
 let bestScore = Number(localStorage.getItem("fireTruckRunBest") || 0);
 let lives = 3;
-const MAX_WATER = 100;
+let MAX_WATER = 100;
 let water = MAX_WATER;
 let baseSpeed = 5.5;
 let speed = baseSpeed;
@@ -175,6 +175,7 @@ function resetGame() {
   cleanStreak = 0;
   floatingPopups = [];
   level = 1;
+  MAX_WATER = 100;
   updateRoadGeometry();
   firesExtinguished = 0;
   levelGoal = 5;
@@ -182,6 +183,7 @@ function resetGame() {
   totalFiresExtinguished = 0;
   collisionsCount = 0;
   waterUsed = 0;
+  water = MAX_WATER;
   guidedRouteActive = true;
   tutorialStep = 0;
   initBuildings();
@@ -267,6 +269,7 @@ function nextLevel() {
   level++;
   updateRoadGeometry();
   baseSpeed = 5.5 + (level - 1) * 1.0;
+  MAX_WATER = level >= 2 ? 70 : 100; // Strict water resource cap in Level 2+
   firesExtinguished = 0;
   levelGoal += 2;
   timeLeft += 25;
@@ -633,7 +636,9 @@ function update() {
     const hitBox = { x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2 };
     if (rectsOverlap(player, hitBox)) {
       score += 50;
-      water = Math.min(MAX_WATER, water + 25);
+      if (level === 1) {
+        water = Math.min(MAX_WATER, water + 25);
+      }
       addParticles(p.x, p.y, "#38bdf8", 12);
       pickups.splice(i, 1);
       continue;
@@ -712,11 +717,6 @@ function update() {
     return;
   }
 
-  if (canSpray) {
-    water = Math.max(0, water - 0.35);
-    waterUsed += 0.35;
-  }
-
   for (let i = fireTargets.length - 1; i >= 0; i--) {
     const f = fireTargets[i];
     f.y += speed;
@@ -734,6 +734,13 @@ function update() {
     if (f.y > H + 100) {
       fireTargets.splice(i, 1);
     }
+  }
+
+  // Calculated water consumption: accurate aiming uses less water than spraying empty air
+  if (canSpray) {
+    const cost = activeWaterTarget ? 0.32 : 0.55;
+    water = Math.max(0, water - cost);
+    waterUsed += cost;
   }
 
   if (canSpray && activeWaterTarget) {
