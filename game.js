@@ -37,6 +37,10 @@ let boostTimer = 0;
 let invulnTimer = 0;
 let spawnTimer = 0;
 let pickupTimer = 0;
+let shakeTimer = 0;
+let feedbackTimer = 0;
+let feedbackText = "";
+let feedbackColor = "#ef4444";
 
 bestEl.textContent = bestScore;
 
@@ -220,31 +224,60 @@ function update() {
     return;
   }
 
-  // Speed & Boost
-  let targetSpeed = baseSpeed + Math.min(4.5, score / 800);
-  if (keys["ArrowUp"] || keys["KeyW"]) targetSpeed += 2.5;
-  if (keys["ArrowDown"] || keys["KeyS"]) targetSpeed = Math.max(3.2, targetSpeed - 2.2);
+  // Speed, Acceleration, Friction & Speed Limits
+  const minSpeed = 3.0;
+  const maxSpeed = boostTimer > 0 ? 13.5 : 10.5 + Math.min(2.0, score / 1000);
+  const cruiseSpeed = baseSpeed + Math.min(3.5, score / 900);
+
+  if (keys["ArrowUp"] || keys["KeyW"]) {
+    speed += 0.25;
+  } else if (keys["ArrowDown"] || keys["KeyS"]) {
+    speed -= 0.35;
+  } else {
+    // Natural road friction toward cruise speed
+    speed += (cruiseSpeed - speed) * 0.04;
+  }
+
   if (boostTimer > 0) {
-    targetSpeed += 3.5;
+    speed += 0.4;
     boostTimer--;
     if (sirenTimer % 3 === 0) {
       addParticles(player.x + player.w / 2, player.y + player.h, "#38bdf8", 2);
     }
   }
-  speed += (targetSpeed - speed) * 0.1;
+  speed = Math.max(minSpeed, Math.min(maxSpeed, speed));
 
-  // Steering
+  // Responsive Steering with lateral friction
   if (keys["ArrowLeft"] || keys["KeyA"]) {
-    player.vx = -player.maxVx;
+    player.vx = Math.max(-player.maxVx, player.vx - 1.4);
   } else if (keys["ArrowRight"] || keys["KeyD"]) {
-    player.vx = player.maxVx;
+    player.vx = Math.min(player.maxVx, player.vx + 1.4);
   } else {
-    player.vx *= 0.78;
+    player.vx *= 0.8;
   }
 
   player.x += player.vx;
-  if (player.x < ROAD_LEFT + 8) player.x = ROAD_LEFT + 8;
-  if (player.x + player.w > ROAD_RIGHT - 8) player.x = ROAD_RIGHT - 8 - player.w;
+
+  // Road boundary collision detection & feedback
+  if (player.x < ROAD_LEFT + 8) {
+    player.x = ROAD_LEFT + 8;
+    if (player.vx < -1.5) {
+      shakeTimer = 6;
+      addParticles(player.x, player.y + player.h / 2, "#facc15", 5);
+    }
+    player.vx = 0;
+  }
+  if (player.x + player.w > ROAD_RIGHT - 8) {
+    player.x = ROAD_RIGHT - 8 - player.w;
+    if (player.vx > 1.5) {
+      shakeTimer = 6;
+      addParticles(player.x + player.w, player.y + player.h / 2, "#facc15", 5);
+    }
+    player.vx = 0;
+  }
+
+  if (shakeTimer > 0) shakeTimer--;
+  if (feedbackTimer > 0) feedbackTimer--;
 
   // Scroll road, intersections & buildings
   roadOffset = (roadOffset + speed) % 60;
@@ -288,6 +321,11 @@ function update() {
     if (invulnTimer <= 0 && rectsOverlap(player, t)) {
       lives--;
       invulnTimer = 75;
+      shakeTimer = 14;
+      speed = Math.max(3.0, speed * 0.6);
+      feedbackTimer = 45;
+      feedbackText = t.type === "cone" ? "CONE HIT! -1 LIFE" : "CRASH! -1 LIFE";
+      feedbackColor = "#ef4444";
       addParticles(player.x + player.w / 2, player.y + player.h / 2, "#ef4444", 16);
       traffic.splice(i, 1);
       if (lives <= 0) {
@@ -588,11 +626,31 @@ function drawParticles() {
 
 function render() {
   ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (shakeTimer > 0) {
+    const dx = (Math.random() - 0.5) * 8;
+    const dy = (Math.random() - 0.5) * 8;
+    ctx.translate(dx, dy);
+  }
   drawEnvironment();
   drawPickups();
   drawTraffic();
   drawFireTruck();
   drawParticles();
+  ctx.restore();
+
+  if (feedbackTimer > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, feedbackTimer / 15);
+    ctx.font = "900 28px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#0f172a";
+    ctx.strokeText(feedbackText, W / 2, 90);
+    ctx.fillStyle = feedbackColor;
+    ctx.fillText(feedbackText, W / 2, 90);
+    ctx.restore();
+  }
 }
 
 function loop() {
