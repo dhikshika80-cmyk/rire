@@ -70,27 +70,31 @@ let traffic = [];
 let pickups = [];
 let particles = [];
 let buildings = [];
+let intersections = [];
 
-// Initialize roadside cartoon buildings
+// Initialize roadside cartoon buildings & intersections
 function initBuildings() {
   buildings = [];
+  intersections = [-220, 260];
   const colors = ["#f97316", "#ec4899", "#8b5cf6", "#14b8a6", "#eab308", "#06b6d4"];
   for (let y = -120; y < H + 120; y += 130) {
     buildings.push({
       side: "left",
       y,
-      w: 110 + (y % 30),
+      w: 112 + (Math.abs(y) % 24),
       h: 95,
       color: colors[Math.abs(y) % colors.length],
       hasTree: y % 260 === 0,
+      hasHydrant: y % 390 === 0,
     });
     buildings.push({
       side: "right",
       y: y + 40,
-      w: 110 + ((y + 15) % 30),
+      w: 112 + (Math.abs(y + 15) % 24),
       h: 95,
       color: colors[Math.abs(y + 1) % colors.length],
       hasTree: (y + 130) % 260 === 0,
+      hasHydrant: (y + 260) % 390 === 0,
     });
   }
 }
@@ -242,8 +246,14 @@ function update() {
   if (player.x < ROAD_LEFT + 8) player.x = ROAD_LEFT + 8;
   if (player.x + player.w > ROAD_RIGHT - 8) player.x = ROAD_RIGHT - 8 - player.w;
 
-  // Scroll road & buildings
+  // Scroll road, intersections & buildings
   roadOffset = (roadOffset + speed) % 60;
+  for (let i = 0; i < intersections.length; i++) {
+    intersections[i] += speed;
+    if (intersections[i] > H + 140) {
+      intersections[i] = -180;
+    }
+  }
   for (const b of buildings) {
     b.y += speed * 0.85;
     if (b.y > H + 60) {
@@ -337,16 +347,59 @@ function drawRoundedRect(x, y, w, h, r, fill, stroke = "#0f172a", lineWidth = 3)
 }
 
 function drawEnvironment() {
-  // Grass / Sidewalks
+  // Grass verges
   ctx.fillStyle = "#4ade80";
   ctx.fillRect(0, 0, ROAD_LEFT, H);
   ctx.fillRect(ROAD_RIGHT, 0, W - ROAD_RIGHT, H);
 
-  // Sidewalk curbs
+  // Sidewalks
   ctx.fillStyle = "#cbd5e1";
-  ctx.fillRect(ROAD_LEFT - 24, 0, 24, H);
-  ctx.fillRect(ROAD_RIGHT, 0, 24, H);
+  ctx.fillRect(ROAD_LEFT - 30, 0, 30, H);
+  ctx.fillRect(ROAD_RIGHT, 0, 30, H);
 
+  // Sidewalk tile seams
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 2;
+  for (let sy = (roadOffset % 40) - 40; sy < H; sy += 40) {
+    ctx.beginPath();
+    ctx.moveTo(ROAD_LEFT - 30, sy);
+    ctx.lineTo(ROAD_LEFT, sy);
+    ctx.moveTo(ROAD_RIGHT, sy);
+    ctx.lineTo(ROAD_RIGHT + 30, sy);
+    ctx.stroke();
+  }
+
+  // Asphalt main road
+  ctx.fillStyle = "#334155";
+  ctx.fillRect(ROAD_LEFT, 0, ROAD_WIDTH, H);
+
+  // Cross-street intersections
+  for (const iy of intersections) {
+    // Crossroad asphalt
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(0, iy, W, 96);
+
+    // Crossroad dashed center line
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([18, 14]);
+    ctx.beginPath();
+    ctx.moveTo(0, iy + 48);
+    ctx.lineTo(ROAD_LEFT - 10, iy + 48);
+    ctx.moveTo(ROAD_RIGHT + 10, iy + 48);
+    ctx.lineTo(W, iy + 48);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Zebra crosswalks on main road
+    ctx.fillStyle = "#f8fafc";
+    for (let cx = ROAD_LEFT + 14; cx < ROAD_RIGHT - 20; cx += 28) {
+      ctx.fillRect(cx, iy - 16, 16, 12);
+      ctx.fillRect(cx, iy + 100, 16, 12);
+    }
+  }
+
+  // Road curbs
   ctx.strokeStyle = "#0f172a";
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -356,22 +409,60 @@ function drawEnvironment() {
   ctx.lineTo(ROAD_RIGHT, H);
   ctx.stroke();
 
-  // Cartoon buildings & trees
+  // Center double-yellow divider
+  const centerX = ROAD_LEFT + ROAD_WIDTH / 2;
+  ctx.strokeStyle = "#facc15";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(centerX - 3, 0);
+  ctx.lineTo(centerX - 3, H);
+  ctx.moveTo(centerX + 3, 0);
+  ctx.lineTo(centerX + 3, H);
+  ctx.stroke();
+
+  // Dashed white traffic lane lines
+  ctx.strokeStyle = "#f8fafc";
+  ctx.lineWidth = 4;
+  ctx.setLineDash([30, 30]);
+  ctx.lineDashOffset = -roadOffset;
+  for (let i = 1; i < LANE_COUNT; i++) {
+    if (i === LANE_COUNT / 2) continue;
+    const lx = ROAD_LEFT + i * LANE_WIDTH;
+    ctx.beginPath();
+    ctx.moveTo(lx, 0);
+    ctx.lineTo(lx, H);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Cartoon buildings (slightly angled 2.5D roof) & environmental decorations
   for (const b of buildings) {
-    const bx = b.side === "left" ? 18 : ROAD_RIGHT + 42;
-    drawRoundedRect(bx, b.y, b.w, b.h, 12, b.color, "#0f172a", 3);
+    // Skip drawing buildings directly over an intersection
+    const overIntersection = intersections.some(
+      (iy) => b.y + b.h > iy - 6 && b.y < iy + 102
+    );
+    if (overIntersection) continue;
+
+    const bx = b.side === "left" ? 16 : ROAD_RIGHT + 44;
+    // Building body
+    drawRoundedRect(bx, b.y, b.w, b.h, 10, b.color, "#0f172a", 3);
+    // Roof cap
+    drawRoundedRect(bx + 6, b.y + 6, b.w - 12, 22, 6, "rgba(255,255,255,0.28)", "#0f172a", 2);
+
     // Windows
     ctx.fillStyle = "#fef08a";
     for (let wx = bx + 14; wx < bx + b.w - 22; wx += 26) {
-      for (let wy = b.y + 14; wy < b.y + b.h - 22; wy += 28) {
-        ctx.fillRect(wx, wy, 14, 16);
+      for (let wy = b.y + 36; wy < b.y + b.h - 20; wy += 26) {
+        ctx.fillRect(wx, wy, 14, 15);
         ctx.strokeStyle = "#0f172a";
         ctx.lineWidth = 2;
-        ctx.strokeRect(wx, wy, 14, 16);
+        ctx.strokeRect(wx, wy, 14, 15);
       }
     }
+
+    // Roadside trees
     if (b.hasTree) {
-      const tx = b.side === "left" ? ROAD_LEFT - 42 : ROAD_RIGHT + 26;
+      const tx = b.side === "left" ? ROAD_LEFT - 44 : ROAD_RIGHT + 44;
       ctx.beginPath();
       ctx.arc(tx, b.y + 45, 16, 0, Math.PI * 2);
       ctx.fillStyle = "#16a34a";
@@ -380,25 +471,19 @@ function drawEnvironment() {
       ctx.strokeStyle = "#0f172a";
       ctx.stroke();
     }
-  }
 
-  // Asphalt road
-  ctx.fillStyle = "#334155";
-  ctx.fillRect(ROAD_LEFT, 0, ROAD_WIDTH, H);
-
-  // Dashed lane lines
-  ctx.strokeStyle = "#f8fafc";
-  ctx.lineWidth = 4;
-  ctx.setLineDash([30, 30]);
-  ctx.lineDashOffset = -roadOffset;
-  for (let i = 1; i < LANE_COUNT; i++) {
-    const lx = ROAD_LEFT + i * LANE_WIDTH;
-    ctx.beginPath();
-    ctx.moveTo(lx, 0);
-    ctx.lineTo(lx, H);
-    ctx.stroke();
+    // Fire hydrants on sidewalk
+    if (b.hasHydrant) {
+      const hx = b.side === "left" ? ROAD_LEFT - 15 : ROAD_RIGHT + 15;
+      ctx.beginPath();
+      ctx.arc(hx, b.y + 72, 6, 0, Math.PI * 2);
+      ctx.fillStyle = "#ef4444";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#0f172a";
+      ctx.stroke();
+    }
   }
-  ctx.setLineDash([]);
 }
 
 function drawFireTruck() {
