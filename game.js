@@ -87,6 +87,8 @@ let buildings = [];
 let intersections = [];
 let fireTargets = [];
 let fireTimer = 0;
+let switches = [];
+let switchTimer = 0;
 let cleanStreak = 0;
 let floatingPopups = [];
 let level = 1;
@@ -143,6 +145,8 @@ function resetGame() {
   particles = [];
   fireTargets = [];
   fireTimer = 0;
+  switches = [];
+  switchTimer = 0;
   cleanStreak = 0;
   floatingPopups = [];
   level = 1;
@@ -245,6 +249,8 @@ function nextLevel() {
   traffic = [];
   fireTargets = [];
   pickups = [];
+  switches = [];
+  switchTimer = 0;
   initBuildings();
   state = "playing";
   overlay.classList.add("hidden");
@@ -367,6 +373,21 @@ function spawnFireTarget() {
       extinguished: false,
     });
   }
+}
+
+// Spawn interactive environmental switch
+function spawnSwitch() {
+  const lane = Math.floor(Math.random() * LANE_COUNT);
+  const laneCenter = ROAD_LEFT + lane * LANE_WIDTH + LANE_WIDTH / 2;
+  const kind = Math.random() < 0.6 ? "barrier_gate" : "signal_green";
+  switches.push({
+    kind,
+    x: laneCenter - 26,
+    y: -60,
+    w: 52,
+    h: 44,
+    activated: false,
+  });
 }
 
 // Spawn water drop pickup
@@ -538,6 +559,12 @@ function update() {
     spawnFireTarget();
   }
 
+  switchTimer++;
+  if (switchTimer >= 210) {
+    switchTimer = 0;
+    spawnSwitch();
+  }
+
   if (invulnTimer > 0) invulnTimer--;
 
   // Update traffic
@@ -586,6 +613,39 @@ function update() {
 
     if (p.y > H + 50) {
       pickups.splice(i, 1);
+    }
+  }
+
+  // Update interactive environmental switches
+  for (let i = switches.length - 1; i >= 0; i--) {
+    const sw = switches[i];
+    sw.y += speed;
+
+    if (!sw.activated && rectsOverlap(player, sw)) {
+      sw.activated = true;
+      score += 75;
+      addPopup(sw.x + sw.w / 2, sw.y, "+75 SWITCH!", "#22c55e");
+      addParticles(sw.x + sw.w / 2, sw.y + sw.h / 2, "#22c55e", 14);
+
+      if (sw.kind === "barrier_gate") {
+        // Open/clear all road barriers on screen
+        traffic = traffic.filter((t) => t.type !== "barrier");
+        feedbackTimer = 45;
+        feedbackText = "🚧 BARRIERS OPENED!";
+        feedbackColor = "#22c55e";
+      } else {
+        // Green traffic signal: boost traffic cars forward out of the way
+        for (const t of traffic) {
+          if (t.type === "car") t.vy = -4;
+        }
+        feedbackTimer = 45;
+        feedbackText = "🚦 GREEN SIGNAL!";
+        feedbackColor = "#38bdf8";
+      }
+    }
+
+    if (sw.y > H + 80) {
+      switches.splice(i, 1);
     }
   }
 
@@ -1111,6 +1171,20 @@ function drawWaterStream() {
   ctx.restore();
 }
 
+function drawSwitches() {
+  for (const sw of switches) {
+    const cx = sw.x + sw.w / 2;
+    const cy = sw.y + sw.h / 2;
+    const fill = sw.activated ? "#22c55e" : "#facc15";
+    drawRoundedRect(sw.x, sw.y, sw.w, sw.h, 10, fill, "#0f172a", 3);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "900 11px 'Trebuchet MS', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(sw.activated ? "✅ ON" : sw.kind === "barrier_gate" ? "⚡ GATE" : "🚦 GO", cx, cy);
+  }
+}
+
 function drawTargetMarkers() {
   if (state !== "playing") return;
   for (const f of fireTargets) {
@@ -1176,6 +1250,7 @@ function render() {
   }
   drawEnvironment();
   drawGuidedRoute();
+  drawSwitches();
   drawFireTargets();
   drawPickups();
   drawTraffic();
