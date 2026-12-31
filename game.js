@@ -281,6 +281,34 @@ function nextLevel() {
   switchTimer = 0;
   switchSeqExpected = 1;
   initBuildings();
+
+  if (level >= 2) {
+    // Interconnected Level 2+ objective: locked fire + sequential switches + barrier
+    fireTargets.push({
+      kind: "building",
+      x: ROAD_RIGHT + 45,
+      y: -140,
+      w: 70,
+      h: 70,
+      intensity: 100,
+      maxIntensity: 100,
+      extinguished: false,
+      locked: true,
+    });
+    switches.push({
+      kind: "barrier_gate",
+      seq: 1,
+      x: ROAD_LEFT + LANE_WIDTH * 1.5 - 26,
+      y: -20,
+      w: 52,
+      h: 44,
+      activated: false,
+    });
+    feedbackTimer = 85;
+    feedbackText = "LEVEL 2: HIT SWITCHES #1→#2 & CONSERVE WATER!";
+    feedbackColor = "#facc15";
+  }
+
   state = "playing";
   overlay.classList.add("hidden");
   updateHUD();
@@ -721,7 +749,7 @@ function update() {
     const f = fireTargets[i];
     f.y += speed;
 
-    if (!f.extinguished && canSpray) {
+    if (!f.extinguished && !f.locked && canSpray) {
       const tx = f.x + f.w / 2;
       const ty = f.y + f.h / 2;
       const dist = Math.hypot(tx - nozzleX, ty - nozzleY);
@@ -1152,7 +1180,7 @@ function drawFireTargets() {
       ctx.font = "900 10px 'Trebuchet MS', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("🔥 FIRE!", 0, -2);
+      ctx.fillText(f.locked ? "🔒 LOCKED" : "🔥 FIRE!", 0, -2);
       ctx.restore();
 
       // Intensity bar
