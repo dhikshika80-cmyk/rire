@@ -6,6 +6,7 @@ const scoreEl = document.getElementById("scoreValue");
 const speedEl = document.getElementById("speedValue");
 const waterEl = document.getElementById("waterValue");
 const firesEl = document.getElementById("firesValue");
+const timeEl = document.getElementById("timeValue");
 const livesEl = document.getElementById("livesValue");
 const bestEl = document.getElementById("bestValue");
 
@@ -83,6 +84,10 @@ let floatingPopups = [];
 let level = 1;
 let firesExtinguished = 0;
 let levelGoal = 5;
+let timeLeft = 60;
+let totalFiresExtinguished = 0;
+let collisionsCount = 0;
+let waterUsed = 0;
 let guidedRouteActive = false;
 let tutorialStep = 0; // 0: steer, 1: accel, 2: brake, 3: water, 4: done
 
@@ -135,6 +140,10 @@ function resetGame() {
   level = 1;
   firesExtinguished = 0;
   levelGoal = 5;
+  timeLeft = 60;
+  totalFiresExtinguished = 0;
+  collisionsCount = 0;
+  waterUsed = 0;
   guidedRouteActive = true;
   tutorialStep = 0;
   initBuildings();
@@ -186,15 +195,15 @@ function startGame() {
   overlay.classList.add("hidden");
 }
 
-function gameOver() {
+function gameOver(reason = "Great driving, Chief! Ready for another rescue run?") {
   state = "gameover";
   if (score > bestScore) {
     bestScore = Math.floor(score);
     localStorage.setItem("fireTruckRunBest", bestScore);
     bestEl.textContent = bestScore;
   }
-  overlayTitle.textContent = "GAME OVER!";
-  overlaySubtitle.textContent = "Great driving, Chief! Ready for another rescue run?";
+  overlayTitle.textContent = timeLeft <= 0 ? "TIME'S UP!" : "GAME OVER!";
+  overlaySubtitle.textContent = `${reason} | Fires: ${totalFiresExtinguished} | Collisions: ${collisionsCount} | Water Used: ${Math.round(waterUsed)}%`;
   finalScoreValue.textContent = Math.floor(score);
   finalScoreBox.classList.remove("hidden");
   startBtn.textContent = "PLAY AGAIN!";
@@ -210,6 +219,8 @@ function updateHUD() {
   waterEl.textContent = `${Math.ceil(water)}%`;
   waterEl.style.color = water <= 0 ? "#ef4444" : "#7dd3fc";
   firesEl.textContent = `${firesExtinguished}/${levelGoal}`;
+  timeEl.textContent = `${Math.max(0, Math.ceil(timeLeft))}s`;
+  timeEl.style.color = timeLeft <= 10 ? "#ef4444" : "#facc15";
   livesEl.textContent = "❤️".repeat(Math.max(0, lives));
 }
 
@@ -331,6 +342,15 @@ function update() {
   if (state !== "playing") {
     // Gentle idle road scroll on start screen
     roadOffset = (roadOffset + 2) % 60;
+    return;
+  }
+
+  // Countdown timer
+  timeLeft -= 1 / 60;
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    updateHUD();
+    gameOver("Time ran out!");
     return;
   }
 
@@ -456,6 +476,7 @@ function update() {
 
     if (invulnTimer <= 0 && rectsOverlap(player, t)) {
       lives--;
+      collisionsCount++;
       cleanStreak = 0;
       invulnTimer = 75;
       shakeTimer = 14;
@@ -512,6 +533,7 @@ function update() {
 
   if (canSpray) {
     water = Math.max(0, water - 0.35);
+    waterUsed += 0.35;
   }
 
   for (let i = fireTargets.length - 1; i >= 0; i--) {
@@ -543,6 +565,7 @@ function update() {
       f.extinguished = true;
       if (f.isFirstEmergency) guidedRouteActive = false;
       firesExtinguished++;
+      totalFiresExtinguished++;
       let pts = 150;
       let tag = "FIRE OUT!";
       if (f.y < H * 0.5 || speed >= 7.5) {
@@ -560,12 +583,16 @@ function update() {
       addParticles(activeWaterTarget.x, activeWaterTarget.y, "#38bdf8", 18);
 
       if (firesExtinguished >= levelGoal) {
+        const timeBonus = Math.ceil(timeLeft) * 5;
+        const cleanBonus = collisionsCount === 0 ? 100 : 0;
+        const missionPts = 300 + timeBonus + cleanBonus;
         level++;
         firesExtinguished = 0;
         levelGoal += 2;
-        score += 300;
-        feedbackTimer = 75;
-        feedbackText = `ROUTE COMPLETE! LEVEL ${level} (+300)`;
+        timeLeft += 25;
+        score += missionPts;
+        feedbackTimer = 85;
+        feedbackText = `MISSION COMPLETE! +${missionPts}`;
         feedbackColor = "#facc15";
       }
     }
