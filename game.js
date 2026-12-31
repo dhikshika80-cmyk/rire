@@ -18,14 +18,22 @@ const finalScoreBox = document.getElementById("finalScoreBox");
 const finalScoreValue = document.getElementById("finalScoreValue");
 const startBtn = document.getElementById("startBtn");
 
-// Game constants
+// Game constants & dynamic road geometry
 const W = canvas.width;
 const H = canvas.height;
-const ROAD_LEFT = 190;
-const ROAD_RIGHT = W - 190;
-const ROAD_WIDTH = ROAD_RIGHT - ROAD_LEFT;
 const LANE_COUNT = 4;
-const LANE_WIDTH = ROAD_WIDTH / LANE_COUNT;
+let ROAD_LEFT = 190;
+let ROAD_RIGHT = W - 190;
+let ROAD_WIDTH = ROAD_RIGHT - ROAD_LEFT;
+let LANE_WIDTH = ROAD_WIDTH / LANE_COUNT;
+
+function updateRoadGeometry() {
+  const margin = level >= 2 ? 235 : 190; // Narrower streets in Level 2+
+  ROAD_LEFT = margin;
+  ROAD_RIGHT = W - margin;
+  ROAD_WIDTH = ROAD_RIGHT - ROAD_LEFT;
+  LANE_WIDTH = ROAD_WIDTH / LANE_COUNT;
+}
 
 // Game state
 let state = "start"; // "start" | "playing" | "gameover"
@@ -94,7 +102,7 @@ let tutorialStep = 0; // 0: steer, 1: accel, 2: brake, 3: water, 4: done
 // Initialize roadside cartoon buildings & intersections
 function initBuildings() {
   buildings = [];
-  intersections = [-220, 260];
+  intersections = level >= 2 ? [-220, 120, 400] : [-220, 260];
   const colors = ["#f97316", "#ec4899", "#8b5cf6", "#14b8a6", "#eab308", "#06b6d4"];
   for (let y = -120; y < H + 120; y += 130) {
     buildings.push({
@@ -138,6 +146,7 @@ function resetGame() {
   cleanStreak = 0;
   floatingPopups = [];
   level = 1;
+  updateRoadGeometry();
   firesExtinguished = 0;
   levelGoal = 5;
   timeLeft = 60;
@@ -227,6 +236,8 @@ function levelComplete(missionPts) {
 
 function nextLevel() {
   level++;
+  updateRoadGeometry();
+  baseSpeed = 5.5 + (level - 1) * 1.0;
   firesExtinguished = 0;
   levelGoal += 2;
   timeLeft += 25;
@@ -234,6 +245,7 @@ function nextLevel() {
   traffic = [];
   fireTargets = [];
   pickups = [];
+  initBuildings();
   state = "playing";
   overlay.classList.add("hidden");
   updateHUD();
@@ -259,13 +271,37 @@ function updateHUD() {
   livesEl.textContent = "❤️".repeat(Math.max(0, lives));
 }
 
-// Spawn traffic car or cone
+// Spawn traffic car, cone, parked vehicle, or road barrier
 function spawnTraffic() {
   const lane = Math.floor(Math.random() * LANE_COUNT);
   const laneCenter = ROAD_LEFT + lane * LANE_WIDTH + LANE_WIDTH / 2;
-  const isCone = Math.random() < 0.22;
+  const roll = Math.random();
 
-  if (isCone) {
+  if (level >= 2 && roll < 0.22) {
+    // Road barrier
+    traffic.push({
+      type: "barrier",
+      x: laneCenter - 26,
+      y: -45,
+      w: 52,
+      h: 20,
+      vy: 0,
+      color: "#f97316",
+    });
+  } else if (level >= 2 && roll < 0.42) {
+    // Parked vehicle on outer lanes
+    const outerLane = Math.random() < 0.5 ? 0 : LANE_COUNT - 1;
+    const outerCenter = ROAD_LEFT + outerLane * LANE_WIDTH + LANE_WIDTH / 2;
+    traffic.push({
+      type: "parked",
+      x: outerCenter - 21,
+      y: -95,
+      w: 42,
+      h: 74,
+      vy: 0,
+      color: "#64748b",
+    });
+  } else if (roll < 0.22) {
     traffic.push({
       type: "cone",
       x: laneCenter - 16,
@@ -481,10 +517,10 @@ function update() {
     addPopup(player.x + player.w / 2, player.y - 12, "+25 CLEAN DRIVE!", "#4ade80");
   }
 
-  // Spawning (Level 1 has minimal obstacles for a guided starter stage)
+  // Spawning (Level 1 has minimal obstacles; Level 2+ is faster & denser)
   spawnTimer++;
-  const baseInterval = level === 1 && score < 400 ? 95 : 65;
-  const spawnInterval = Math.max(28, baseInterval - Math.floor(score / 250));
+  const baseInterval = level === 1 && score < 400 ? 95 : level >= 2 ? 48 : 65;
+  const spawnInterval = Math.max(24, baseInterval - Math.floor(score / 250));
   if (spawnTimer >= spawnInterval) {
     spawnTimer = 0;
     spawnTraffic();
@@ -874,10 +910,20 @@ function drawTraffic() {
       ctx.lineWidth = 3;
       ctx.strokeStyle = "#0f172a";
       ctx.stroke();
+    } else if (t.type === "barrier") {
+      drawRoundedRect(t.x, t.y, t.w, t.h, 5, "#f97316", "#0f172a", 3);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(t.x + 10, t.y + 3, 10, t.h - 6);
+      ctx.fillRect(t.x + 32, t.y + 3, 10, t.h - 6);
     } else {
       drawRoundedRect(t.x, t.y, t.w, t.h, 10, t.color, "#0f172a", 3);
       drawRoundedRect(t.x + 6, t.y + 14, t.w - 12, 16, 4, "#bae6fd", "#0f172a", 2);
       drawRoundedRect(t.x + 6, t.y + t.h - 22, t.w - 12, 12, 4, "#bae6fd", "#0f172a", 2);
+      if (t.type === "parked" && Math.floor(sirenTimer / 12) % 2 === 0) {
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(t.x + 4, t.y + t.h - 6, 8, 5);
+        ctx.fillRect(t.x + t.w - 12, t.y + t.h - 6, 8, 5);
+      }
     }
   }
 }
